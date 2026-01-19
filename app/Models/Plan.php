@@ -7,9 +7,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-class Plan extends Model
+class Category extends Model
 {
     use HasFactory, SoftDeletes;
+
+    protected $table = 'plans'; // Keep existing table name
 
     protected $fillable = [
         'name',
@@ -19,9 +21,9 @@ class Plan extends Model
         'description',
     ];
 
-    public function members(): HasMany
+    public function items(): HasMany
     {
-        return $this->hasMany(Member::class);
+        return $this->hasMany(Item::class, 'plan_id');
     }
 }
 

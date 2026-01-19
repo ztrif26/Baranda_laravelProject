@@ -2,17 +2,17 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Member;
-use App\Models\Plan;
+use App\Models\Item;
+use App\Models\Category;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
 
-class MemberController extends Controller
+class ItemController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Member::with('plan');
+        $query = Item::with('category');
 
         // Search functionality
         if ($request->filled('search')) {
@@ -24,28 +24,28 @@ class MemberController extends Controller
             });
         }
 
-        // Filter by plan
+        // Filter by category
         if ($request->filled('plan_id')) {
             $query->where('plan_id', $request->plan_id);
         }
 
-        $members = $query->latest()->get();
-        $plans = Plan::orderBy('name')->get();
+        $items = $query->latest()->get();
+        $categories = Category::orderBy('name')->get();
 
         $stats = [
-            'totalMembers' => Member::count(),
-            'activeMembers' => Member::where('status', 'Active')->count(),
-            'totalPlans' => Plan::count(),
+            'totalItems' => Item::count(),
+            'activeItems' => Item::where('status', 'Active')->count(),
+            'totalCategories' => Category::count(),
         ];
 
-        $recentMembers = Member::with('plan')->latest()->take(5)->get();
+        $recentItems = Item::with('category')->latest()->take(5)->get();
 
-        return view('gym.members', compact('members', 'plans', 'stats', 'recentMembers'));
+        return view('clothing.items', compact('items', 'categories', 'stats', 'recentItems'));
     }
 
     public function trash(Request $request)
     {
-        $query = Member::onlyTrashed()->with('plan');
+        $query = Item::onlyTrashed()->with('category');
 
         // Search functionality
         if ($request->filled('search')) {
@@ -57,82 +57,82 @@ class MemberController extends Controller
             });
         }
 
-        // Filter by plan
+        // Filter by category
         if ($request->filled('plan_id')) {
             $query->where('plan_id', $request->plan_id);
         }
 
-        $members = $query->latest()->get();
-        $plans = Plan::orderBy('name')->get();
+        $items = $query->latest()->get();
+        $categories = Category::orderBy('name')->get();
 
-        return view('gym.trash', compact('members', 'plans'));
+        return view('clothing.trash', compact('items', 'categories'));
     }
 
     public function store(Request $request)
     {
-        $validated = $this->validateMember($request);
+        $validated = $this->validateItem($request);
 
         // Handle photo upload
         if ($request->hasFile('photo')) {
             $validated['photo'] = $request->file('photo')->store('members', 'public');
         }
 
-        Member::create($validated);
+        Item::create($validated);
 
-        return redirect()->route('members.index')->with('success', 'Member added successfully.');
+        return redirect()->route('items.index')->with('success', 'Item added successfully.');
     }
 
-    public function update(Request $request, Member $member)
+    public function update(Request $request, Item $item)
     {
-        $validated = $this->validateMember($request, $member->id);
+        $validated = $this->validateItem($request, $item->id);
 
         // Handle photo upload
         if ($request->hasFile('photo')) {
             // Delete old photo if exists
-            if ($member->photo) {
-                Storage::disk('public')->delete($member->photo);
+            if ($item->photo) {
+                Storage::disk('public')->delete($item->photo);
             }
             $validated['photo'] = $request->file('photo')->store('members', 'public');
         }
 
-        $member->update($validated);
+        $item->update($validated);
 
-        return redirect()->route('members.index')->with('success', 'Member updated successfully.');
+        return redirect()->route('items.index')->with('success', 'Item updated successfully.');
     }
 
-    public function destroy(Member $member)
+    public function destroy(Item $item)
     {
-        $member->delete();
+        $item->delete();
 
-        return redirect()->route('members.index')->with('success', 'Member moved to trash successfully.');
+        return redirect()->route('items.index')->with('success', 'Item moved to trash successfully.');
     }
 
     public function restore($id)
     {
-        $member = Member::onlyTrashed()->findOrFail($id);
-        $member->restore();
+        $item = Item::onlyTrashed()->findOrFail($id);
+        $item->restore();
 
-        return redirect()->route('members.trash')->with('success', 'Member restored successfully.');
+        return redirect()->route('items.trash')->with('success', 'Item restored successfully.');
     }
 
     public function forceDelete($id)
     {
-        $member = Member::onlyTrashed()->findOrFail($id);
+        $item = Item::onlyTrashed()->findOrFail($id);
         
         // Delete photo if exists
-        if ($member->photo) {
-            Storage::disk('public')->delete($member->photo);
+        if ($item->photo) {
+            Storage::disk('public')->delete($item->photo);
         }
         
-        $member->forceDelete();
+        $item->forceDelete();
 
-        return redirect()->route('members.trash')->with('success', 'Member permanently deleted.');
+        return redirect()->route('items.trash')->with('success', 'Item permanently deleted.');
     }
 
     public function exportPdf(Request $request)
     {
         try {
-            $query = Member::with('plan');
+            $query = Item::with('category');
 
             // Apply same filters as index
             if ($request->filled('search')) {
@@ -148,10 +148,10 @@ class MemberController extends Controller
                 $query->where('plan_id', $request->plan_id);
             }
 
-            $members = $query->latest()->get();
+            $items = $query->latest()->get();
 
             // Render the view to HTML
-            $html = view('gym.members-pdf', compact('members'))->render();
+            $html = view('clothing.items-pdf', compact('items'))->render();
             
             // Use DomPDF directly with full namespace (bypassing Laravel wrapper)
             $dompdf = new \Dompdf\Dompdf();
@@ -159,7 +159,7 @@ class MemberController extends Controller
             $dompdf->setPaper('A4', 'portrait');
             $dompdf->render();
             
-            $filename = 'members_' . date('Y-m-d_His') . '.pdf';
+            $filename = 'items_' . date('Y-m-d_His') . '.pdf';
             
             return response()->streamDownload(function () use ($dompdf) {
                 echo $dompdf->output();
@@ -170,12 +170,12 @@ class MemberController extends Controller
             Log::error('PDF Export Error: ' . $e->getMessage(), [
                 'trace' => $e->getTraceAsString()
             ]);
-            return redirect()->route('members.index')
+            return redirect()->route('items.index')
                 ->with('error', 'Failed to generate PDF: ' . $e->getMessage());
         }
     }
 
-    protected function validateMember(Request $request, ?int $memberId = null): array
+    protected function validateItem(Request $request, ?int $itemId = null): array
     {
         $rules = [
             'name' => 'required|string|max:255',
@@ -191,6 +191,4 @@ class MemberController extends Controller
         return $request->validate($rules);
     }
 }
-
-
 

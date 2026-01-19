@@ -8,9 +8,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
-class Member extends Model
+class Item extends Model
 {
     use HasFactory, SoftDeletes;
+
+    protected $table = 'members'; // Keep existing table name
 
     protected $fillable = [
         'name',
@@ -27,13 +29,13 @@ class Member extends Model
         'join_date' => 'date',
     ];
 
-    public function plan(): BelongsTo
+    public function category(): BelongsTo
     {
-        return $this->belongsTo(Plan::class);
+        return $this->belongsTo(Category::class, 'plan_id');
     }
 
     /**
-     * Get the member's initials
+     * Get the item's initials
      */
     public function initials(): string
     {
